@@ -31,6 +31,7 @@ migration/         manifest.json = inventaire de l'ancien site; downloads/ (igno
 - Les fichiers confidentiels sont dans `storage/private/` avec un nom aléatoire, servis uniquement par
   `MemberController::download` après contrôle d'accès, avec `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`.
 - Chaque téléchargement confidentiel et chaque action d'admin est tracé avec `audit()`.
+- Connexion: limite par couple (IP, compte) avec plafonds plus larges par compte et par IP; échecs 2FA limités à 10/heure/compte; un code TOTP ne peut pas être rejoué; `users.session_version` invalide toutes les autres sessions après changement de mot de passe, de 2FA, de rôle, d'e-mail ou de statut.
 - Rôles: `admin` (édite tout) et `member` (lit les dossiers de ses groupes). Seuls les admins modifient les pages.
 - Accès à un dossier privé: l'utilisateur appartient à au moins un groupe autorisé sur le dossier **ou sur un dossier parent**. Les admins voient tout.
 
@@ -54,6 +55,15 @@ un tableau JSON de blocs. Chaque bloc: `{"id": "b_xxxx", "type": "...", "data": 
 | `columns` | `{left: html, right: html}` | 2 colonnes (texte riche) |
 | `people` | `{items: [{name, role, commune}]}` | liste de personnes (CoDir, bureau…) |
 | `separator` | `{}` | ligne |
+| `table` | `{head: bool, rows: [[texte]]}` | tableau (≤ 8 colonnes) |
+| `news` | `{title, count, link}` | accueil : dernières actualités |
+| `infos` | `{title, html}` | accueil : encadré « Informations importantes » (à côté de `news` s'ils se suivent) |
+| `rubriques` | `{title, links}` | accueil : cartes des rubriques du menu |
+
+Accueil: `Blocks::renderHome()` (sections pleine largeur; les autres blocs consécutifs forment un
+encadré dont le premier titre de niveau 2 devient l'intitulé). L'éditeur montre aussi les éléments
+automatiques de chaque page (en-tête avec dessin `pages.illustration`, liste des sous-pages
+`pages.subpages` / `pages.subpages_title`) : rien d'affiché sur le site ne doit être absent de l'éditeur.
 
 Rendu: `App\Blocks::render(array $blocks): string` (app/lib/Blocks.php) appelle le gabarit
 `app/views/blocks/{type}.php` avec `$b` (le bloc) et `$data`. Un type inconnu est ignoré.
