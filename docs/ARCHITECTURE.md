@@ -55,6 +55,15 @@ un tableau JSON de blocs. Chaque bloc: `{"id": "b_xxxx", "type": "...", "data": 
 | `columns` | `{left: html, right: html}` | 2 colonnes (texte riche) |
 | `people` | `{items: [{name, role, commune}]}` | liste de personnes (CoDir, bureau…) |
 | `separator` | `{}` | ligne |
+| `table` | `{head: bool, rows: [[texte]]}` | tableau (≤ 8 colonnes) |
+| `news` | `{title, count, link}` | accueil : dernières actualités |
+| `infos` | `{title, html}` | accueil : encadré « Informations importantes » (à côté de `news` s'ils se suivent) |
+| `rubriques` | `{title, links}` | accueil : cartes des rubriques du menu |
+
+Accueil: `Blocks::renderHome()` (sections pleine largeur; les autres blocs consécutifs forment un
+encadré dont le premier titre de niveau 2 devient l'intitulé). L'éditeur montre aussi les éléments
+automatiques de chaque page (en-tête avec dessin `pages.illustration`, liste des sous-pages
+`pages.subpages` / `pages.subpages_title`) : rien d'affiché sur le site ne doit être absent de l'éditeur.
 
 Rendu: `App\Blocks::render(array $blocks): string` (app/lib/Blocks.php) appelle le gabarit
 `app/views/blocks/{type}.php` avec `$b` (le bloc) et `$data`. Un type inconnu est ignoré.

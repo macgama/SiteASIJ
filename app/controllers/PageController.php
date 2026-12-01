@@ -57,11 +57,6 @@ final class PageController extends Controller
         }
 
         $blocks = Blocks::decode((string) $page['blocks']);
-        // premier intertitre identique au titre de la page: déjà affiché dans l'en-tête
-        $norm = fn(string $t) => mb_strtolower(trim(preg_replace('/[\s\x{a0}]+/u', ' ', html_entity_decode($t, ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? $t, " :.!\u{a0}"));
-        if (($blocks[0]['type'] ?? '') === 'heading' && $norm((string) ($blocks[0]['data']['text'] ?? '')) === $norm((string) $page['title'])) {
-            array_shift($blocks);
-        }
         $isNewsList = $path === Pages::NEWS_PATH;
         $children = $isNewsList ? self::latestNews(200) : Db::all(
             "SELECT id, path, title, menu_title, meta_description FROM pages
@@ -74,27 +69,20 @@ final class PageController extends Controller
             'page' => $page,
             'title' => $path === '/' ? '' : (string) $page['title'],
             'metaDescription' => (string) ($page['meta_description'] ?? ''),
-            'blocksHtml' => Blocks::render($blocks),
+            'blocksHtml' => $path === '/' ? Blocks::renderHome($blocks) : Blocks::render($blocks),
             'children' => $children,
             'breadcrumbs' => self::breadcrumbs($page),
             'isDraft' => $isDraft,
             'currentPath' => $path,
             'isNewsList' => $isNewsList,
             'isNewsItem' => $parentPath === Pages::NEWS_PATH,
-            'news' => $path === '/' ? self::latestNews(3) : [],
-            'infos' => $path === '/' ? self::homeInfos() : null,
         ]);
     }
 
-    /** Encadré « Informations importantes » de l'accueil: ['id', 'html'] ou null. */
-    public static function homeInfos(): ?array
+    /** Titre par défaut de la liste automatique des sous-pages. */
+    public static function subpagesTitle(bool $hasContent): string
     {
-        $p = Db::one('SELECT id, status, blocks FROM pages WHERE path = ?', [Pages::INFOS_PATH]);
-        if (!$p || ($p['status'] !== 'published' && !\App\Auth::isAdmin())) {
-            return null;
-        }
-        $html = trim(Blocks::render(Blocks::decode((string) $p['blocks'])));
-        return ['id' => (int) $p['id'], 'html' => $html];
+        return $hasContent ? 'Dans cette rubrique' : 'Pages de cette rubrique';
     }
 
     /** Dernières actualités publiées (sous-pages de /actualites), la plus récente d'abord. */
@@ -126,6 +114,38 @@ final class PageController extends Controller
     }
 
     /** Illustration d'une rubrique, d'après l'adresse de son premier niveau. */
+    /** Dessins disponibles pour l'en-tête des pages et les cartes de rubriques. */
+    public const ILLUSTRATIONS = [
+        'people' => 'Personnes', 'school' => 'École', 'bus' => 'Bus scolaire', 'meal' => 'Repas',
+        'talk' => 'Réunion', 'link' => 'Liens', 'works' => 'Chantier', 'mail' => 'Courrier',
+        'news' => 'Journal', 'doc' => 'Document', 'balloon' => 'Ballons',
+    ];
+
+    /**
+     * Dessin de l'en-tête d'une page: celui choisi pour la page, sinon celui de sa rubrique,
+     * sinon un dessin selon l'adresse. 'none' = pas de dessin.
+     */
+    public static function illustration(array $page): string
+    {
+        $own = (string) ($page['illustration'] ?? '');
+        if ($own === 'none' || isset(self::ILLUSTRATIONS[$own])) {
+            return $own;
+        }
+        $path = (string) ($page['path'] ?? '');
+        $top = '/' . (explode('/', trim($path, '/'))[0] ?? '');
+        if ($top !== $path && $top !== '/') {
+            try {
+                $t = (string) Db::value('SELECT illustration FROM pages WHERE path = ?', [$top]);
+                if ($t === 'none' || isset(self::ILLUSTRATIONS[$t])) {
+                    return $t;
+                }
+            } catch (\Throwable $e) {
+                // colonne pas encore créée (mise à jour en cours)
+            }
+        }
+        return self::rubriqueIcon($path);
+    }
+
     public static function rubriqueIcon(string $path): string
     {
         $top = explode('/', trim($path, '/'))[0] ?? '';
@@ -265,7 +285,7 @@ final class PageController extends Controller
      */
     public static function pageTree(bool $menuOnly = true, int $maxDepth = 3): array
     {
-        $sql = "SELECT id, parent_id, path, title, menu_title FROM pages WHERE status = 'published'"
+        $sql = "SELECT * FROM pages WHERE status = 'published'"
             . ($menuOnly ? ' AND show_in_menu = 1' : '') . ' ORDER BY sort_order, title';
         $rows = Db::all($sql);
         $byParent = [];
@@ -287,6 +307,7 @@ final class PageController extends Controller
                     'id' => (int) $r['id'],
                     'title' => (string) (($r['menu_title'] ?? '') !== '' ? $r['menu_title'] : $r['title']),
                     'path' => (string) $r['path'],
+                    'illustration' => self::illustration($r),
                     'children' => $depth < $maxDepth ? $build((int) $r['id'], $depth + 1) : [],
                 ];
             }

@@ -4,6 +4,8 @@
  * Variables: $page, $errors, $blocks, $media, $parents, $links, $revisionCount, $homeExists
  */
 use App\Controllers\AdminMediaController;
+use App\Controllers\PageController;
+use App\Settings;
 
 $extraScripts = ['js/editor.js'];
 $bodyClass = 'is-editor';
@@ -23,7 +25,13 @@ $editorData = [
     'links' => $links,
     'maxBytes' => AdminMediaController::maxBytes(),
     'accept' => AdminMediaController::acceptAttr(),
+    'isHome' => $isHome,
 ];
+$children = $children ?? [];
+$crumbs = $crumbs ?? [];
+$ownIll = (string) ($page['illustration'] ?? '');
+$autoIll = $illustrationAuto ?? 'balloon';
+$isNewsList = ($page['path'] ?? '') === App\Pages::NEWS_PATH;
 $json = json_encode($editorData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
 $err = fn(string $k) => isset($errors[$k]) ? '<p class="error" id="err-' . e($k) . '">' . e($errors[$k]) . '</p>' : '';
 ?>
@@ -43,6 +51,48 @@ $err = fn(string $k) => isset($errors[$k]) ? '<p class="error" id="err-' . e($k)
         <?= $err('title') ?>
       </div>
 
+      <?php if ($isHome): ?>
+      <section class="frame-card" aria-labelledby="frame-top">
+        <h2 class="frame-title" id="frame-top">En-tête de l’accueil</h2>
+        <p class="help">Le grand bandeau bleu en haut de l’accueil. Le titre est celui de la page (ci-dessus)&nbsp;; la photo d’en-tête (colonne de droite) remplace les ballons.</p>
+        <div class="field">
+          <label for="f-home-tagline">Phrase sous le titre</label>
+          <input id="f-home-tagline" name="home_tagline" type="text" maxlength="300" value="<?= e(Settings::get('site_tagline')) ?>">
+        </div>
+        <div class="field">
+          <label for="f-home-desc">Texte d’introduction <span class="optional">(facultatif)</span></label>
+          <p class="help">Le même texte que la « Description courte » (colonne de droite).</p>
+          <textarea id="f-home-desc" rows="2" maxlength="500" data-mirror="#f-meta"><?= e((string) $page['meta_description']) ?></textarea>
+        </div>
+        <div class="field">
+          <label for="f-home-banner">Bandeau d’information urgente <span class="optional">(facultatif)</span></label>
+          <p class="help">Bande jaune tout en haut de toutes les pages (fermeture d’école, neige…). Laissez vide pour la masquer.</p>
+          <textarea id="f-home-banner" name="home_banner" rows="2" maxlength="500"><?= e(Settings::get('banner_text')) ?></textarea>
+        </div>
+      </section>
+      <?php elseif ($id): ?>
+      <section class="frame-card frame-auto frame-head" aria-labelledby="frame-top">
+        <div class="frame-head-text">
+          <h2 class="frame-title" id="frame-top">En-tête de la page</h2>
+          <?php if ($crumbs): ?><p class="frame-crumbs muted small"><?= e(implode(' › ', array_column($crumbs, 'title'))) ?> › <?= e($page['menu_title'] ?: $page['title']) ?></p><?php endif; ?>
+          <p class="help">Affiché automatiquement en haut de la page&nbsp;: le fil d’Ariane, le titre et un dessin (ou la photo d’en-tête choisie dans la colonne de droite).</p>
+          <div class="field">
+            <label for="f-illustration">Dessin de l’en-tête</label>
+            <select id="f-illustration" name="illustration" data-ill-select data-ill-base="<?= e(asset('img/illustrations/')) ?>">
+              <option value=""<?= $ownIll === '' ? ' selected' : '' ?> data-ill="<?= e($autoIll) ?>">Automatique (<?= e(PageController::ILLUSTRATIONS[$autoIll] ?? 'aucun') ?>)</option>
+              <?php foreach (PageController::ILLUSTRATIONS as $k => $label): ?>
+              <option value="<?= e($k) ?>" data-ill="<?= e($k) ?>"<?= $ownIll === $k ? ' selected' : '' ?>><?= e($label) ?></option>
+              <?php endforeach; ?>
+              <option value="none" data-ill="none"<?= $ownIll === 'none' ? ' selected' : '' ?>>Aucun dessin</option>
+            </select>
+            <?php if (empty($page['parent_id'])): ?><p class="help">Ce dessin figure aussi sur la carte de la rubrique, sur l’accueil, et sur les pages de la rubrique réglées sur « Automatique ».</p><?php endif; ?>
+          </div>
+        </div>
+        <?php $shownIll = $ownIll !== '' ? $ownIll : $autoIll; ?>
+        <div class="frame-ill" data-ill-preview<?= $shownIll === 'none' ? ' hidden' : '' ?>><img src="<?= e(asset('img/illustrations/' . ($shownIll === 'none' ? 'balloon' : $shownIll) . '.svg')) ?>" alt=""></div>
+      </section>
+      <?php endif; ?>
+
       <div class="field">
         <h2 class="label" id="content-label">Contenu de la page</h2>
         <p class="help">Le contenu est composé de blocs (texte, photos, documents…). Cliquez sur « Ajouter un bloc » pour commencer, ou glissez directement des photos et documents depuis votre ordinateur. Déplacez un bloc en le tirant par sa poignée ⠿. Raccourci&nbsp;: <kbd>Ctrl</kbd>+<kbd>S</kbd> pour enregistrer.</p>
@@ -52,6 +102,28 @@ $err = fn(string $k) => isset($errors[$k]) ? '<p class="error" id="err-' . e($k)
         <script type="application/json" id="editor-data"><?= $json ?></script>
         <?= $err('blocks') ?>
       </div>
+
+      <?php if ($isNewsList): ?>
+      <section class="frame-card frame-auto" aria-labelledby="frame-sub">
+        <h2 class="frame-title" id="frame-sub">Liste des actualités</h2>
+        <p class="help">Sous le contenu, toutes les actualités publiées (les sous-pages de cette page) s’affichent automatiquement, la plus récente en premier.</p>
+      </section>
+      <?php elseif ($children && !$isHome): ?>
+      <?php $subShown = ($page['subpages'] ?? '') !== 'hide'; ?>
+      <section class="frame-card frame-auto" aria-labelledby="frame-sub">
+        <h2 class="frame-title" id="frame-sub">Liste des sous-pages</h2>
+        <p class="help">Sous le contenu, des liens vers les <?= count($children) ?> sous-pages s’affichent automatiquement (dans l’ordre de la liste des pages).</p>
+        <input type="hidden" name="subpages_shown" value="1">
+        <label class="check"><input type="checkbox" name="subpages_show" value="1"<?= $subShown ? ' checked' : '' ?>><span>Afficher cette liste</span></label>
+        <div class="field">
+          <label for="f-subpages-title">Titre de la liste</label>
+          <input id="f-subpages-title" name="subpages_title" type="text" maxlength="255" value="<?= e((string) ($page['subpages_title'] ?? '')) ?>" placeholder="<?= e(PageController::subpagesTitle($blocks !== [])) ?>">
+        </div>
+        <ul class="frame-sublist" role="list">
+          <?php foreach ($children as $c): ?><li><a href="/admin/pages/<?= (int) $c['id'] ?>"><?= e($c['menu_title'] ?: $c['title']) ?></a><?= $c['status'] !== 'published' ? ' <span class="muted small">(brouillon, non affichée)</span>' : '' ?></li><?php endforeach; ?>
+        </ul>
+      </section>
+      <?php endif; ?>
     </div>
 
     <aside class="editor-side">
@@ -125,7 +197,7 @@ $err = fn(string $k) => isset($errors[$k]) ? '<p class="error" id="err-' . e($k)
         <h2 class="h3">Image et date</h2>
         <div class="field">
           <span class="label" id="cover-label">Image d’en-tête <span class="optional">(facultatif)</span></span>
-          <p class="help">Grande photo affichée en haut de la page et sur la carte de l’actualité.</p>
+          <p class="help"><?= $isHome ? 'Photo affichée dans l’en-tête de l’accueil, à la place des ballons.' : 'Grande photo affichée en haut de la page (à la place du dessin) et sur la carte de l’actualité.' ?></p>
           <div class="logo-picker" data-image-picker data-empty="Aucune image : l’en-tête utilise la couleur de la rubrique.">
             <input type="hidden" name="cover_media_id" value="<?= e((string) ($page['cover_media_id'] ?? '')) ?>">
             <div class="logo-preview cover-preview" data-logo-preview>
@@ -150,7 +222,7 @@ $err = fn(string $k) => isset($errors[$k]) ? '<p class="error" id="err-' . e($k)
         <h2 class="h3">Moteurs de recherche</h2>
         <div class="field">
           <label for="f-meta">Description courte <span class="optional">(facultatif)</span></label>
-          <p class="help" id="h-meta">Une ou deux phrases affichées par Google sous le titre de la page.</p>
+          <p class="help" id="h-meta">Une ou deux phrases affichées par Google sous le titre de la page<?= $isHome ? ', et sous le titre de l’accueil' : ', et sous le titre de la page quand elle n’a pas encore de contenu' ?>.</p>
           <textarea id="f-meta" name="meta_description" rows="3" maxlength="500" aria-describedby="h-meta f-meta-count" data-counter="160"><?= e((string) $page['meta_description']) ?></textarea>
           <p class="muted small" id="f-meta-count" data-counter-out></p>
         </div>

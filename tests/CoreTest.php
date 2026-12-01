@@ -34,7 +34,7 @@ return [
         check(App\Settings::get('schema_version') === (string) App\Migrations::VERSION, 'version');
         check(App\Settings::get('contact_name') === 'N. Test' && App\Settings::get('contact_role') === 'Directeur', 'contact copié');
         $home = Db::one("SELECT * FROM pages WHERE path = '/'");
-        check(count(json_decode($home['blocks'], true)) === 1, 'bloc contact retiré: ' . $home['blocks']);
+        check(array_column(json_decode($home['blocks'], true), 'type') === ['news', 'infos', 'rubriques', 'heading', 'text'], 'bloc contact retiré, sections de l’accueil en blocs: ' . $home['blocks']);
         check(str_starts_with($home['title'], 'Bienvenue'), 'titre accueil');
         check((int) Db::value('SELECT COUNT(*) FROM page_revisions WHERE page_id = ?', [(int) $home['id']]) === 1, 'version gardée');
         $news = Db::one('SELECT * FROM pages WHERE path = ?', [App\Pages::NEWS_PATH]);
@@ -74,7 +74,8 @@ return [
         check(App\Settings::get('contact_email') === 'x.test@example.ch', 'email');
         check(App\Settings::get('contact_phone') === '079 592 20 96 / 021 557 35 08', 'tél: ' . App\Settings::get('contact_phone'));
         $home = json_decode((string) Db::value("SELECT blocks FROM pages WHERE path = '/'"), true);
-        check(array_column($home, 'id') === ['b'], 'accueil: ' . json_encode(array_column($home, 'id')));
+        check(array_slice(array_column($home, 'id'), 4) === ['b'] && $home[3]['data']['text'] === 'L’ASIJ en bref', 'accueil: ' . json_encode(array_column($home, 'id')));
+        check(str_contains((string) $home[1]['data']['html'], 'Informations Transports') || $home[1]['type'] === 'infos', 'encadré repris dans le bloc');
         $l = App\Controllers\PageController::latestNews(5);
         check(count($l) === 2 && $l[0]['title'] === 'Travaux routiers', 'actualités: ' . json_encode(array_column($l, 'title')));
         check($l[0]['meta_description'] === 'Veuillez vous renseigner sur les sites des communes', 'résumé');
@@ -84,6 +85,30 @@ return [
         Db::run('DELETE FROM page_revisions');
         Db::run('DELETE FROM pages');
         Db::run("DELETE FROM settings WHERE name IN ('schema_version', 'contact_name', 'contact_role', 'contact_email', 'contact_phone')");
+    },
+    'Éditeur = site: blocs vides retirés, accueil composé de sections' => function () {
+        $b = App\Migrations::cleanBlocks([
+            ['type' => 'separator', 'data' => []],
+            ['type' => 'heading', 'data' => ['text' => 'Le Comité :', 'level' => 2]],
+            ['type' => 'text', 'data' => ['html' => '<p>&nbsp;</p><p><br></p>']],
+            ['type' => 'text', 'data' => ['html' => '<p>Contenu</p>']],
+            ['type' => 'separator', 'data' => []],
+            ['type' => 'separator', 'data' => []],
+            ['type' => 'text', 'data' => ['html' => '<p><img src="/x.png" alt=""></p>']],
+            ['type' => 'separator', 'data' => []],
+        ], 'Le comité');
+        check(array_column($b, 'type') === ['text', 'separator', 'text'], json_encode(array_column($b, 'type')));
+        $html = App\Blocks::renderHome([
+            ['type' => 'news', 'data' => ['title' => 'Nouvelles', 'count' => 2]],
+            ['type' => 'infos', 'data' => ['title' => 'À savoir', 'html' => '<p>Bus</p>']],
+            ['type' => 'heading', 'data' => ['text' => 'En bref', 'level' => 2]],
+            ['type' => 'text', 'data' => ['html' => '<p>Bonjour</p>']],
+        ]);
+        check(str_contains($html, 'home-top') && str_contains($html, 'À savoir') && str_contains($html, '<p>Bus</p>'), 'infos à côté des actualités');
+        check(str_contains($html, 'class="section-title">En bref</h2>') && str_contains($html, '<p>Bonjour</p>'), 'encadré avec intitulé');
+        check(!str_contains($html, 'Nouvelles'), 'actualités vides masquées aux visiteurs');
+        $s = App\Pages::sanitizeBlocks([['type' => 'news', 'data' => ['count' => 50, 'title' => '<b>A</b>']], ['type' => 'rubriques', 'data' => ['links' => -3]]]);
+        check($s[0]['data']['count'] === 9 && $s[1]['data']['links'] === 0, 'bornes');
     },
     'Migrations: tableaux des blocs Texte en blocs Tableau' => function () {
         $html = '<p>Intro</p><table><tbody><tr><td><p><strong>COMMUNE</strong></p></td><td><p><strong>MEMBRE</strong></p></td><td></td></tr>'

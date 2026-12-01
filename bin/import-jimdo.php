@@ -223,6 +223,18 @@ final class JimdoImporter
 
     // =================================================================== chemins et slugs
 
+    /** Texte actuel de l'encadré « Informations importantes » de l'accueil (conservé à l'import). */
+    private function currentInfosHtml(): string
+    {
+        $home = Db::one("SELECT blocks FROM pages WHERE path = '/'");
+        foreach ((array) json_decode((string) ($home['blocks'] ?? '[]'), true) as $b) {
+            if (($b['type'] ?? '') === 'infos') {
+                return (string) ($b['data']['html'] ?? '');
+            }
+        }
+        return '';
+    }
+
     /** Chemin décodé, NFC, avec / initial et final ("/" pour l'accueil). */
     public static function normPath(string $p): string
     {
@@ -876,6 +888,12 @@ final class JimdoImporter
         $people = \App\Migrations::peopleBlocks(array_values($blocks));
         if ($people !== null) {
             $blocks = $people;
+        }
+        // éditeur = site: pas de bloc vide ni d'intertitre répétant le titre
+        $blocks = \App\Migrations::cleanBlocks(array_values($blocks), (string) $title);
+        if ($legacy === '/') {
+            // accueil: sections (actualités, informations importantes, rubriques) en blocs
+            $blocks = \App\Migrations::homeLayout($blocks, $this->currentInfosHtml());
         }
         foreach ($blocks as $i => &$b) {
             unset($b['h1'], $b['id']);

@@ -64,6 +64,7 @@ final class AdminPagesController extends Controller
             $this->saveRevision($id, $data['title'], $blocks);
             return $id;
         });
+        $this->saveHomeSettings($data['path']);
         audit('page.create', 'page:' . $id . ' ' . $data['title']);
         flash('La page « ' . $data['title'] . ' » a été créée.' . ($data['status'] === 'draft' ? ' Elle est en brouillon : les visiteurs ne la voient pas encore.' : ''));
         $this->afterSave($id);
@@ -101,6 +102,7 @@ final class AdminPagesController extends Controller
             }
             $this->saveRevision($id, $data['title'], $blocks);
         });
+        $this->saveHomeSettings($data['path']);
         audit('page.update', 'page:' . $id . ' ' . $data['title']);
         $msg = 'Modifications enregistrées.';
         if ($data['status'] === 'published' && $old['status'] !== 'published') {
@@ -162,7 +164,7 @@ final class AdminPagesController extends Controller
                 'page' => $page,
                 'title' => $page['path'] === '/' ? '' : (string) $page['title'],
                 'metaDescription' => (string) ($page['meta_description'] ?? ''),
-                'blocksHtml' => \App\Blocks::render($blocks),
+                'blocksHtml' => $page['path'] === '/' ? \App\Blocks::renderHome($blocks) : \App\Blocks::render($blocks),
                 'children' => $children,
                 'breadcrumbs' => $crumbs,
                 'isDraft' => $page['status'] !== 'published',
@@ -345,6 +347,9 @@ final class AdminPagesController extends Controller
             'show_in_menu' => empty($_POST['show_in_menu']) ? 0 : 1,
             'cover_media_id' => $coverId,
             'news_date' => $newsDate !== '' ? $newsDate : null,
+            'illustration' => ($ill = $this->input('illustration')) === 'none' || isset(PageController::ILLUSTRATIONS[$ill]) ? $ill : null,
+            'subpages' => isset($_POST['subpages_shown']) && empty($_POST['subpages_show']) ? 'hide' : null,
+            'subpages_title' => mb_substr($this->input('subpages_title'), 0, 255) ?: null,
         ];
         return [$data, $errors, $blocks];
     }
@@ -367,6 +372,16 @@ final class AdminPagesController extends Controller
         if (count($keep) === self::KEEP_REVISIONS) {
             Db::run('DELETE FROM page_revisions WHERE page_id = ? AND id < ?', [$pageId, (int) end($keep)['id']]);
         }
+    }
+
+    /** Accueil: phrase sous le titre et bandeau d'information (réglages du site) modifiés depuis l'éditeur. */
+    private function saveHomeSettings(string $path): void
+    {
+        if ($path !== '/' || !isset($_POST['home_tagline'])) {
+            return;
+        }
+        \App\Settings::set('site_tagline', mb_substr(preg_replace('/\s+/u', ' ', $this->input('home_tagline')) ?? '', 0, 300));
+        \App\Settings::set('banner_text', mb_substr(preg_replace('/\s+/u', ' ', $this->input('home_banner')) ?? '', 0, 500));
     }
 
     private function form(array $page, array $errors, int $status = 200): void
@@ -409,6 +424,9 @@ final class AdminPagesController extends Controller
             'links' => $links,
             'revisionCount' => $id ? (int) Db::value('SELECT COUNT(*) FROM page_revisions WHERE page_id = ?', [$id]) : 0,
             'homeExists' => Db::value("SELECT id FROM pages WHERE path = '/'"),
+            'children' => $id ? Db::all('SELECT id, title, menu_title, status FROM pages WHERE parent_id = ? ORDER BY sort_order, title', [$id]) : [],
+            'crumbs' => $id && method_exists(PageController::class, 'breadcrumbs') ? PageController::breadcrumbs($page) : [],
+            'illustrationAuto' => PageController::illustration(['path' => (string) ($page['path'] ?? '')]),
         ], $status);
     }
 }

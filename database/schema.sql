@@ -45,6 +45,9 @@ CREATE TABLE pages (
   legacy_url VARCHAR(500) NULL,                    -- ancienne URL Jimdo (redirection 301)
   cover_media_id INTEGER NULL,                     -- image d'en-tête (facultative)
   news_date DATE NULL,                             -- date d'une actualité (sous-pages de /actualites)
+  illustration VARCHAR(40) NULL,                   -- dessin de l'en-tête (vide = selon la rubrique)
+  subpages VARCHAR(10) NULL,                       -- liste automatique des sous-pages: NULL = affichée, 'hide' = masquée
+  subpages_title VARCHAR(255) NULL,                -- titre de cette liste (vide = titre par défaut)
   updated_at DATETIME NOT NULL,
   updated_by INTEGER NULL
 );

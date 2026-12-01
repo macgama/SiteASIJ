@@ -15,6 +15,7 @@ final class Pages
     public const BLOCK_TYPES = [
         'heading', 'text', 'image', 'gallery', 'files', 'video',
         'callout', 'button', 'contact', 'columns', 'people', 'separator', 'table',
+        'news', 'infos', 'rubriques', // sections de l'accueil
     ];
 
     public const MAX_BLOCKS = 300;
@@ -483,6 +484,16 @@ final class Pages
                 }
                 unset($r);
                 return ['head' => ($d['head'] ?? true) !== false, 'rows' => $rows];
+            case 'news':
+                return [
+                    'title' => self::str($d['title'] ?? '', 200),
+                    'count' => max(1, min(9, (int) ($d['count'] ?? 3))),
+                    'link' => self::str($d['link'] ?? '', 200),
+                ];
+            case 'infos':
+                return ['title' => self::str($d['title'] ?? '', 200), 'html' => self::html($d['html'] ?? '')];
+            case 'rubriques':
+                return ['title' => self::str($d['title'] ?? '', 200), 'links' => max(0, min(12, (int) ($d['links'] ?? 4)))];
             case 'separator':
             default:
                 return [];

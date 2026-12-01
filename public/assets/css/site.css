@@ -869,3 +869,18 @@ main { padding-bottom: 3rem; }
 .prose > h2:first-child, .prose > h3:first-child { margin-top: 0; }
 .blocks > .block-heading + .block-text .prose > h2:first-child,
 .blocks > .block-heading + .block-text .prose > h3:first-child { margin-top: .5rem; }
+
+/* ---------- Accueil composé de blocs (sections modifiables dans l'administration) */
+.home-body { padding-top: .5rem; padding-bottom: 2rem; }
+.home-section { padding-top: 1.5rem; padding-bottom: .5rem; }
+.home-section > .block { margin: 0; }
+.home-section > .news-home, .home-section > .rubriques { padding-top: .5rem; padding-bottom: .5rem; }
+.home-top > .block { margin: 0; }
+.home-top .infos-panel .infos-body.prose { max-width: none; }
+@media (min-width: 64em) {
+  .home-top.has-infos.infos-first { grid-template-columns: 22rem minmax(0, 1fr); }
+  .home-top.has-infos.infos-first .infos-panel { order: 0; }
+}
+.hero-photo { justify-self: center; width: min(100%, 30rem); }
+.hero-photo img { display: block; width: 100%; height: auto; border-radius: 1.5rem; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .55); }
+@media (max-width: 55.99em) { .hero-photo { order: -1; } }

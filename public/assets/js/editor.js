@@ -46,7 +46,10 @@
       columns: 'M2.5 4h6.5v12H2.5zM11 4h6.5v12H11z',
       people: 'M7 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM13.5 9a2 2 0 1 0 0-4M2.5 16.5c.5-2.8 2.3-4.5 4.5-4.5s4 1.7 4.5 4.5M13 12c2.2 0 3.8 1.5 4.3 4',
       separator: 'M2.5 10h15',
-      table: 'M2.5 4h15v12h-15zM2.5 8h15M2.5 12h15M8 4v12M13 4v12'
+      table: 'M2.5 4h15v12h-15zM2.5 8h15M2.5 12h15M8 4v12M13 4v12',
+      news: 'M3 4h11v12H4.5A1.5 1.5 0 0 1 3 14.5zM14 7h3v7.5a1.5 1.5 0 0 1-3 0M6 7h5M6 10h5M6 13h3',
+      infos: 'M10 3a5 5 0 0 0-5 5v3l-1.5 3h13L15 11V8a5 5 0 0 0-5-5zM8.3 16.5a1.8 1.8 0 0 0 3.4 0',
+      rubriques: 'M2.5 3.5h6.5v6H2.5zM11 3.5h6.5v6H11zM2.5 11.5h6.5v5H2.5zM11 11.5h6.5v5H11z'
     };
 
     // ------------------------------------------------------------ champs simples
@@ -793,6 +796,44 @@
           ];
         }
       },
+      news: {
+        label: 'Actualités (accueil)', desc: 'Les dernières actualités publiées, ajoutées automatiquement.', home: true,
+        defaults: function () { return { title: 'Actualités', count: 3, link: 'Toutes les actualités' }; },
+        render: function (d) {
+          return [
+            el('div', { class: 'blk-row blk-row-2' }, [
+              field('Titre de la section', textInput(d, 'title', { maxlength: '200', placeholder: 'Actualités' })),
+              field('Nombre d’actualités affichées', select(d, 'count', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '6'], [9, '9']], function (v) { return parseInt(v, 10); }))
+            ]),
+            field('Texte du lien vers toutes les actualités', textInput(d, 'link', { maxlength: '200', placeholder: 'Toutes les actualités' })),
+            el('p', { class: 'help', html: 'Les actualités elles-mêmes sont des pages placées sous « Actualités ». <a href="/admin/pages/nouvelle?actualite=1">Publier une actualité</a>.' })
+          ];
+        }
+      },
+      infos: {
+        label: 'Informations importantes', desc: 'Encadré orange pour les informations à voir en premier (transports…).', home: true,
+        defaults: function () { return { title: 'Informations importantes', html: '' }; },
+        render: function (d) {
+          return [
+            field('Titre de l’encadré', textInput(d, 'title', { maxlength: '200', placeholder: 'Informations importantes' })),
+            rteField(d, 'html', 'Contenu de l’encadré'),
+            el('p', { class: 'help', text: 'Placé juste avant ou après « Actualités », l’encadré s’affiche à côté des actualités.' })
+          ];
+        }
+      },
+      rubriques: {
+        label: 'Cartes des rubriques', desc: 'Une carte par rubrique du menu, avec ses principales pages.', home: true,
+        defaults: function () { return { title: 'Trouver une information', links: 4 }; },
+        render: function (d) {
+          return [
+            el('div', { class: 'blk-row blk-row-2' }, [
+              field('Titre de la section', textInput(d, 'title', { maxlength: '200', placeholder: 'Trouver une information' })),
+              field('Liens sous chaque carte', select(d, 'links', [[0, 'Aucun'], [2, '2'], [3, '3'], [4, '4'], [6, '6'], [8, '8'], [12, '12']], function (v) { return parseInt(v, 10); }))
+            ]),
+            el('p', { class: 'help', text: 'Les cartes suivent le menu : pour ajouter, renommer ou réordonner une rubrique, modifiez les pages. Le dessin de chaque carte se choisit dans la page de la rubrique.' })
+          ];
+        }
+      },
       separator: {
         label: 'Ligne de séparation', desc: 'Une ligne horizontale entre deux parties.',
         defaults: function () { return {}; },
@@ -800,6 +841,7 @@
       }
     };
     var ORDER = ['text', 'heading', 'image', 'gallery', 'files', 'table', 'callout', 'button', 'video', 'columns', 'people', 'contact', 'separator'];
+    if (cfg.isHome) ORDER = ['news', 'infos', 'rubriques'].concat(ORDER);
 
     // ------------------------------------------------------------ choix du type de bloc
     var typeDlg = null, typeResolve = null;
@@ -1105,5 +1147,25 @@
       if (t && !t.value) t.focus();
     }
     window.ASIJEditor = { sync: sync, blocks: function () { return JSON.parse(hidden.value); }, cleanHtml: cleanHtml };
+  });
+})();
+
+// ------------------------------------------------------------ en-tête de page (dessin, texte d'introduction de l'accueil)
+(function () {
+  'use strict';
+  var sel = document.querySelector('[data-ill-select]');
+  var prev = document.querySelector('[data-ill-preview]');
+  if (sel && prev) {
+    sel.addEventListener('change', function () {
+      var k = sel.options[sel.selectedIndex].getAttribute('data-ill');
+      prev.hidden = k === 'none';
+      if (k !== 'none') prev.querySelector('img').src = sel.getAttribute('data-ill-base') + k + '.svg';
+    });
+  }
+  document.querySelectorAll('[data-mirror]').forEach(function (a) {
+    var b = document.querySelector(a.getAttribute('data-mirror'));
+    if (!b) return;
+    a.addEventListener('input', function () { b.value = a.value; b.dispatchEvent(new Event('input', { bubbles: true })); });
+    b.addEventListener('input', function () { if (a.value !== b.value) a.value = b.value; });
   });
 })();

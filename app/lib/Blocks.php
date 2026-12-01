@@ -15,6 +15,7 @@ final class Blocks
     public const TYPES = [
         'heading', 'text', 'image', 'gallery', 'files', 'video',
         'callout', 'button', 'contact', 'columns', 'people', 'separator', 'table',
+        'news', 'infos', 'rubriques', // sections de l'accueil
     ];
 
     /** @param array<int,mixed> $blocks */
@@ -53,6 +54,64 @@ final class Blocks
             $out .= self::renderOne($b);
         }
         $flush();
+        return $out;
+    }
+
+    /** Sections propres à l'accueil (pleine largeur, hors de l'encadré de contenu). */
+    public const HOME_TYPES = ['news', 'infos', 'rubriques'];
+
+    /**
+     * Accueil: les sections (actualités, informations, rubriques) prennent toute la largeur;
+     * « Actualités » et « Informations importantes » qui se suivent sont placées côte à côte;
+     * les autres blocs qui se suivent forment un encadré, dont le premier titre devient l'intitulé.
+     * @param array<int,mixed> $blocks
+     */
+    public static function renderHome(array $blocks): string
+    {
+        $blocks = array_values(array_filter($blocks, 'is_array'));
+        $out = '';
+        $run = [];
+        $flushRun = function () use (&$run, &$out): void {
+            if (!$run) {
+                return;
+            }
+            $title = '';
+            if (($run[0]['type'] ?? '') === 'heading' && (int) ($run[0]['data']['level'] ?? 2) === 2) {
+                $title = trim((string) ($run[0]['data']['text'] ?? ''));
+                array_shift($run);
+            }
+            $html = self::render($run);
+            $run = [];
+            if (trim($html) === '' && $title === '') {
+                return;
+            }
+            $id = 'sec-' . substr(md5($title . $html), 0, 8);
+            $out .= '<div class="container home-section"><section class="home-about"' . ($title !== '' ? ' aria-labelledby="' . $id . '"' : '') . '>'
+                . ($title !== '' ? '<h2 id="' . $id . '" class="section-title">' . e($title) . '</h2>' : '')
+                . '<div class="blocks">' . $html . '</div></section></div>' . "\n";
+        };
+        for ($i = 0, $n = count($blocks); $i < $n; $i++) {
+            $t = $blocks[$i]['type'] ?? '';
+            if (!in_array($t, self::HOME_TYPES, true)) {
+                $run[] = $blocks[$i];
+                continue;
+            }
+            $flushRun();
+            $next = $blocks[$i + 1]['type'] ?? '';
+            if (($t === 'news' && $next === 'infos') || ($t === 'infos' && $next === 'news')) {
+                $a = self::renderOne($blocks[$i]);
+                $c = self::renderOne($blocks[$i + 1]);
+                $i++;
+                $both = trim($a) !== '' && trim($c) !== '';
+                $out .= '<div class="container home-top' . ($both ? ' has-infos' . ($t === 'infos' ? ' infos-first' : '') : '') . '">' . $a . $c . "</div>\n";
+                continue;
+            }
+            $html = self::renderOne($blocks[$i]);
+            if (trim($html) !== '') {
+                $out .= '<div class="container home-section">' . $html . "</div>\n";
+            }
+        }
+        $flushRun();
         return $out;
     }
 

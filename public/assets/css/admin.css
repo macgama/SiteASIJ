@@ -443,3 +443,16 @@ dialog.modal-small { width: min(520px, calc(100vw - 1rem)); }
 .block-editor.is-file-over { outline: 3px dashed var(--accent); outline-offset: 6px; border-radius: var(--radius-sm); }
 .blk.is-file-target { box-shadow: 0 0 0 3px var(--accent); }
 .be-drop-hint { position: sticky; bottom: 1rem; margin: 1rem auto 0; width: max-content; max-width: 100%; padding: .6rem 1.1rem; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; pointer-events: none; }
+
+/* Éléments automatiques de la page, montrés dans l'éditeur (en-tête, sous-pages) */
+.frame-card { border: 1px dashed var(--c-border, #cfd6e4); border-radius: .75rem; padding: 1rem 1.1rem; margin: 0 0 1.25rem; background: #f7f9fc; }
+.frame-title { font-size: 1rem; margin: 0 0 .35rem; display: flex; align-items: center; gap: .5rem; }
+.frame-auto .frame-title::after { content: "Automatique"; font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #5b6b86; background: #e6ebf3; border-radius: 99px; padding: .1rem .5rem; }
+.frame-card .field { margin-bottom: .75rem; }
+.frame-card .field:last-child { margin-bottom: 0; }
+.frame-head { display: grid; gap: 1rem; align-items: center; }
+@media (min-width: 40em) { .frame-head { grid-template-columns: minmax(0, 1fr) 9rem; } }
+.frame-ill img { display: block; width: 100%; height: auto; }
+.frame-crumbs { margin: 0 0 .35rem; }
+.frame-sublist { margin: .5rem 0 0; padding-left: 1.2rem; columns: 2 14rem; font-size: .92rem; }
+.blk[data-type="news"], .blk[data-type="infos"], .blk[data-type="rubriques"] { border-left: 4px solid #f0a23a; }

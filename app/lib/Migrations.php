@@ -10,7 +10,7 @@ namespace App;
  */
 final class Migrations
 {
-    public const VERSION = 10;
+    public const VERSION = 11;
 
     public static function run(): void
     {
@@ -974,6 +974,121 @@ final class Migrations
                 Db::update('pages', ['blocks' => $new], 'id = :id', ['id' => (int) $p['id']]);
             }
         }
+    }
+
+    /**
+     * Éditeur = site: les éléments que le site masquait à l'affichage sont retirés des données
+     * (blocs texte vides, intertitre répétant le titre de la page, séparateurs en trop), et les
+     * sections de l'accueil (actualités, informations importantes, rubriques, « L'ASIJ en bref »)
+     * deviennent des blocs visibles et modifiables dans l'éditeur.
+     */
+    private static function v11(): void
+    {
+        self::addColumn('pages', 'illustration', 'VARCHAR(40) NULL');
+        self::addColumn('pages', 'subpages', 'VARCHAR(10) NULL');
+        self::addColumn('pages', 'subpages_title', 'VARCHAR(255) NULL');
+        $enc = fn(array $b) => json_encode($b, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $infos = Db::one('SELECT id, blocks FROM pages WHERE path = ?', [Pages::INFOS_PATH]);
+        $infosHtml = $infos ? self::blocksToHtml((array) json_decode((string) $infos['blocks'], true)) : '';
+        foreach (Db::all('SELECT id, path, title, blocks FROM pages') as $p) {
+            $blocks = json_decode((string) $p['blocks'], true);
+            if (!is_array($blocks)) {
+                continue;
+            }
+            $new = self::cleanBlocks($blocks, (string) $p['title']);
+            if ($p['path'] === '/') {
+                $new = self::homeLayout($new, $infosHtml);
+            }
+            if ($new !== $blocks) {
+                Db::update('pages', ['blocks' => $enc($new)], 'id = :id', ['id' => (int) $p['id']]);
+            }
+        }
+        if ($infos && $infosHtml !== '') {
+            // contenu repris dans le bloc de l'accueil: l'ancienne page cachée passe en brouillon
+            Db::update('pages', ['status' => 'draft', 'show_in_menu' => 0], 'id = :id', ['id' => (int) $infos['id']]);
+        }
+    }
+
+    /** Retire les blocs texte vides, le premier intertitre identique au titre et les séparateurs en trop. */
+    public static function cleanBlocks(array $blocks, string $title): array
+    {
+        $norm = fn(string $t) => mb_strtolower(trim(preg_replace('/[\s\x{a0}]+/u', ' ', html_entity_decode($t, ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? $t, " :.!\u{a0}"));
+        $out = [];
+        foreach (array_values($blocks) as $b) {
+            if (!is_array($b)) {
+                continue;
+            }
+            $type = $b['type'] ?? '';
+            if ($type === 'text') {
+                $html = (string) ($b['data']['html'] ?? '');
+                if (self::plain($b) === '' && !preg_match('#<(img|table|hr|iframe)\b#i', $html)) {
+                    continue;
+                }
+            }
+            if ($type === 'heading' && trim((string) ($b['data']['text'] ?? '')) === '') {
+                continue;
+            }
+            if ($type === 'heading' && !$out && $norm((string) ($b['data']['text'] ?? '')) === $norm($title)) {
+                continue;
+            }
+            if ($type === 'separator' && (!$out || (end($out)['type'] ?? '') === 'separator')) {
+                continue;
+            }
+            $out[] = $b;
+        }
+        while ($out && (end($out)['type'] ?? '') === 'separator') {
+            array_pop($out);
+        }
+        return $out;
+    }
+
+    /** Accueil sans sections: actualités + informations importantes, rubriques, puis « L'ASIJ en bref ». */
+    public static function homeLayout(array $blocks, string $infosHtml): array
+    {
+        foreach ($blocks as $b) {
+            if (in_array($b['type'] ?? '', Blocks::HOME_TYPES, true)) {
+                return $blocks;
+            }
+        }
+        $out = [
+            ['id' => Pages::newBlockId(), 'type' => 'news', 'data' => ['title' => 'Actualités', 'count' => 3, 'link' => 'Toutes les actualités']],
+            ['id' => Pages::newBlockId(), 'type' => 'infos', 'data' => ['title' => 'Informations importantes', 'html' => $infosHtml]],
+            ['id' => Pages::newBlockId(), 'type' => 'rubriques', 'data' => ['title' => 'Trouver une information', 'links' => 4]],
+        ];
+        if ($blocks) {
+            if (($blocks[0]['type'] ?? '') !== 'heading') {
+                $out[] = ['id' => Pages::newBlockId(), 'type' => 'heading', 'data' => ['text' => 'L’ASIJ en bref', 'level' => 2]];
+            }
+            array_push($out, ...array_values($blocks));
+        }
+        return $out;
+    }
+
+    /** Blocs titre/texte/encadré → texte riche (pour l'encadré « Informations importantes »). */
+    private static function blocksToHtml(array $blocks): string
+    {
+        $html = '';
+        foreach ($blocks as $b) {
+            $d = is_array($b['data'] ?? null) ? $b['data'] : [];
+            switch ($b['type'] ?? '') {
+                case 'heading':
+                    $html .= '<h3>' . htmlspecialchars((string) ($d['text'] ?? ''), ENT_QUOTES, 'UTF-8') . '</h3>';
+                    break;
+                case 'callout':
+                    if (($d['title'] ?? '') !== '') {
+                        $html .= '<h3>' . htmlspecialchars((string) $d['title'], ENT_QUOTES, 'UTF-8') . '</h3>';
+                    }
+                    $html .= (string) ($d['html'] ?? '');
+                    break;
+                case 'text':
+                    $html .= (string) ($d['html'] ?? '');
+                    break;
+                case 'columns':
+                    $html .= (string) ($d['left'] ?? '') . (string) ($d['right'] ?? '');
+                    break;
+            }
+        }
+        return Html::clean($html);
     }
 
     /** Texte brut d'un bloc titre/texte/encadré. */
